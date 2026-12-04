@@ -17,4 +17,6 @@ xcodebuild -project ParsecBar.xcodeproj -scheme ParsecBar -configuration Release
 cp -R build/Build/Products/Release/ParsecBar.app /Applications/
 ```
 
+Release builds are universal (Apple silicon and Intel). The app is signed with an Apple Development certificate, not notarized, so on another Mac the first launch is blocked: open **System Settings → Privacy & Security** and click **Open Anyway**.
+
 Debug builds can render the menu to an image: `ParsecBar --snapshot out.png [--hosts]`.
