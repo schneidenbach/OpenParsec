@@ -17,8 +17,9 @@ enum ParsecLauncherError: LocalizedError {
 /// Opens connections in the official Parsec app.
 ///
 /// Parsec reads `client_windowed` from `~/.parsec/config.json` only at launch,
-/// so changing it means quitting Parsec first. That happens once; after that
-/// the setting already matches and connecting just opens the link.
+/// so changing it means quitting Parsec first. Quitting also ends sessions
+/// hosted on this Mac, including a remote session you're using right now, so
+/// that only happens when the caller passes `restartingParsec`.
 enum ParsecLauncher {
 	static let bundleID = "tv.parsec.www"
 
@@ -32,15 +33,33 @@ enum ParsecLauncher {
 		NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
 	}
 
+	static var isRunning: Bool {
+		!NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+	}
+
+	/// Whether connecting with this window mode first needs Parsec to restart.
+	static func needsRestart(fullScreen: Bool) throws -> Bool {
+		try windowedSetting() != !fullScreen && isRunning
+	}
+
+	/// Connects in the requested window mode. When that needs a restart and
+	/// `restartingParsec` is false, connects in Parsec's current mode instead.
 	@MainActor
-	static func connect(to peerID: String, fullScreen: Bool) async throws {
+	static func connect(to peerID: String, fullScreen: Bool, restartingParsec: Bool) async throws {
 		guard isInstalled else { throw ParsecLauncherError.parsecNotInstalled }
 
 		if try windowedSetting() != !fullScreen {
-			try await quitParsec()
+			if isRunning {
+				guard restartingParsec else { return open(peerID) }
+				try await quitParsec()
+			}
 			try setWindowed(!fullScreen)
 		}
+		open(peerID)
+	}
 
+	@MainActor
+	private static func open(_ peerID: String) {
 		guard let url = URL(string: "parsec://peer_id=\(peerID)") else { return }
 		NSWorkspace.shared.open(url)
 	}

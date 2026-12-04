@@ -12,6 +12,8 @@ final class AppModel {
 	private(set) var isSigningIn = false
 	private(set) var needsTwoFactorCode = false
 	private(set) var connectingPeerID: String?
+	/// A host waiting on the user to allow restarting Parsec.
+	private(set) var hostAwaitingRestart: ParsecHost?
 	var errorMessage: String?
 
 	/// Connect full screen. Off leaves Parsec in a window.
@@ -97,12 +99,39 @@ final class AppModel {
 		await refresh()
 	}
 
+	/// Connects, first asking before any Parsec restart: that ends sessions
+	/// hosted on this Mac, possibly the one the user is working through.
 	func connect(to host: ParsecHost) async {
-		connectingPeerID = host.peerID
 		errorMessage = nil
+		do {
+			if try ParsecLauncher.needsRestart(fullScreen: fullScreen) {
+				hostAwaitingRestart = host
+				return
+			}
+		} catch {
+			errorMessage = error.localizedDescription
+			return
+		}
+		await launch(host, restartingParsec: false)
+	}
+
+	/// Answers the restart question: restart and connect in the chosen mode,
+	/// or connect in Parsec's current mode.
+	func resolveRestart(restartingParsec: Bool) async {
+		guard let host = hostAwaitingRestart else { return }
+		hostAwaitingRestart = nil
+		await launch(host, restartingParsec: restartingParsec)
+	}
+
+	func cancelRestart() {
+		hostAwaitingRestart = nil
+	}
+
+	private func launch(_ host: ParsecHost, restartingParsec: Bool) async {
+		connectingPeerID = host.peerID
 		defer { connectingPeerID = nil }
 		do {
-			try await ParsecLauncher.connect(to: host.peerID, fullScreen: fullScreen)
+			try await ParsecLauncher.connect(to: host.peerID, fullScreen: fullScreen, restartingParsec: restartingParsec)
 		} catch {
 			errorMessage = error.localizedDescription
 		}

@@ -63,6 +63,10 @@ private struct HostList: View {
 			.fixedSize(horizontal: false, vertical: true)
 		}
 
+		if let host = model.hostAwaitingRestart {
+			RestartPrompt(host: host)
+		}
+
 		if let error = model.errorMessage {
 			ErrorText(error)
 		}
@@ -151,6 +155,41 @@ private struct HostRow: View {
 		.disabled(model.connectingPeerID != nil)
 		.onHover { isHovered = $0 }
 		.help("Connect to \(host.name)")
+	}
+}
+
+/// Asks before restarting Parsec to change its window mode.
+private struct RestartPrompt: View {
+	@Environment(AppModel.self) private var model
+	let host: ParsecHost
+
+	var body: some View {
+		let mode = model.fullScreen ? "full screen" : "in a window"
+		let current = model.fullScreen ? "Connect in a Window" : "Connect Full Screen"
+
+		VStack(alignment: .leading, spacing: 8) {
+			Text("Restart Parsec?")
+				.font(.callout.weight(.semibold))
+			Text("Parsec has to restart to connect \(mode). That disconnects anyone using this Mac through Parsec, including you if you're working remotely.")
+				.font(.caption)
+				.foregroundStyle(.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+			HStack {
+				Button("Cancel") { model.cancelRestart() }
+				Spacer()
+				Button(current) {
+					Task { await model.resolveRestart(restartingParsec: false) }
+				}
+				Button("Restart") {
+					Task { await model.resolveRestart(restartingParsec: true) }
+				}
+			}
+			.controlSize(.small)
+		}
+		.padding(10)
+		.background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+		.padding(.horizontal, 8)
+		.padding(.top, 6)
 	}
 }
 
